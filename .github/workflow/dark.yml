@@ -1,0 +1,75 @@
+name: Dark Files
+
+on:
+  schedule:
+    - cron: '0 10 * * 6'
+    - cron: '0 16 * * *'
+  workflow_dispatch:
+    inputs:
+      kind:
+        type: choice
+        options: [reel, episode]
+        default: reel
+      privacy:
+        type: choice
+        options: [private, public]
+        default: public
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      KIND: ${{ github.event.inputs.kind || (github.event.schedule == '0 10 * * 6' && 'episode') || 'reel' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Restore progress
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.KIND }}
+          key: dark-${{ env.KIND }}-start
+          restore-keys: |
+            dark-${{ env.KIND }}-
+
+      - name: Start new if the last one was uploaded
+        run: |
+          if [ -f "$KIND/uploaded.json" ]; then rm -rf "$KIND"; fi
+
+      - name: Install
+        run: |
+          pip install google-genai edge-tts requests pillow arabic-reshaper python-bidi
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core
+
+      - name: Make and upload
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          PRIVACY: ${{ github.event.inputs.privacy || 'public' }}
+        run: for i in 1 2 3; do python -u dark.py "$KIND" && exit 0; sleep 600; done; exit 1
+
+      - name: Save progress
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.KIND }}
+          key: dark-${{ env.KIND }}-${{ github.run_id }}
+
+      - name: Keep the schedule alive
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow enable dark.yml
