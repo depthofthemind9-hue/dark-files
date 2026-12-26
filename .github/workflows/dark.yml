@@ -3,7 +3,7 @@ name: Dark Files
 on:
   schedule:
     - cron: '0 10 * * 6'
-    - cron: '0 16 * * *'
+    - cron: '0 8,13,19 * * *'
   workflow_dispatch:
     inputs:
       kind:
@@ -59,7 +59,7 @@ jobs:
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           PRIVACY: ${{ github.event.inputs.privacy || 'public' }}
-        run: for i in 1 2 3; do python -u dark.py "$KIND" && exit 0; sleep 600; done; exit 1
+        run: for i in 1 2 3; do python -u dark_run.py "$KIND" && exit 0; sleep 600; done; exit 1
 
       - name: Save progress
         if: always()
